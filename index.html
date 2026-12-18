@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Tract Map</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#24341f">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="lib/leaflet.css">
+<style>
+:root{--bg:#f4f1ea;--ink:#1d2419;--mute:#6b7064;--line:#d8d2c4;--acc:#2f5d3a;--red:#b3261e;--blue:#1f5fa8;--panel:#fffdf8}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;font:15px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+#lock{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#24341f;z-index:2000}
+#lock form{background:var(--panel);padding:28px;border-radius:10px;width:min(340px,90vw);box-shadow:0 10px 30px #0006}
+#lock h1{font-size:19px;margin:0 0 4px}#lock p{margin:0 0 16px;color:var(--mute);font-size:13px}
+input,button,select,textarea{font:inherit}
+input[type=password],input[type=text],textarea{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:6px;background:#fff}
+button{padding:8px 12px;border:1px solid var(--line);border-radius:6px;background:#fff;cursor:pointer;color:var(--ink)}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+button:disabled{opacity:.5}
+.row{display:flex;gap:8px;align-items:center}
+#err{color:var(--red);font-size:13px;min-height:18px;margin-top:8px}
+#app{position:fixed;inset:0;display:none}
+#map{position:absolute;inset:0;background:#fff}
+#bar{position:absolute;top:10px;left:10px;z-index:1000;width:min(400px,calc(100vw - 20px));display:flex;flex-direction:column;gap:6px;max-height:calc(100vh - 20px)}
+#sbox{display:flex;gap:6px;background:var(--panel);padding:6px;border-radius:8px;box-shadow:0 2px 10px #0003}
+#q{flex:1;border:none;outline:none;padding:6px 8px;background:transparent}
+#panel{background:var(--panel);border-radius:8px;box-shadow:0 2px 10px #0003;overflow:auto;display:none}
+#panel.open{display:block}
+.tabs{display:flex;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel);z-index:1}
+.tabs button{border:none;border-radius:0;flex:1;padding:9px;background:transparent;color:var(--mute)}
+.tabs button.on{color:var(--ink);box-shadow:inset 0 -2px var(--acc);font-weight:600}
+.pane{display:none;padding:8px}.pane.on{display:block}
+.hdr{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--mute);padding:2px 4px 8px}
+.res{padding:8px 6px;border-bottom:1px solid #eee;cursor:pointer;border-radius:5px}
+.res:hover,.res.sel{background:#eef2ea}
+.res b{font-weight:600}.res .m{color:var(--mute);font-size:12.5px}
+.tag{display:inline-block;font-size:11px;padding:0 6px;border-radius:9px;margin-left:4px;vertical-align:1px}
+.H{background:#dcefd9}.M{background:#f6ecc4}.L{background:#f5d5d1}.ap{background:#e6e3dc}
+#status{position:absolute;right:8px;bottom:8px;z-index:1000;background:#fffdf8e6;padding:4px 8px;border-radius:6px;font:12px/1.3 ui-monospace,Consolas,monospace;color:#333}
+#tools{position:absolute;right:10px;top:10px;z-index:1000;display:flex;flex-direction:column;gap:6px}
+#tools button{background:var(--panel);box-shadow:0 2px 8px #0003;min-width:42px}
+#tools button.on{background:var(--acc);color:#fff}
+#mode{position:absolute;left:50%;transform:translateX(-50%);bottom:40px;z-index:1000;background:var(--ink);color:#fff;padding:8px 14px;border-radius:20px;display:none;font-size:14px}
+.leaflet-popup-content{margin:10px 12px;font-size:14px;min-width:200px}
+.pp b{font-size:15px}.pp .m{color:var(--mute);font-size:12.5px;margin:3px 0}.pp .row{margin-top:8px;flex-wrap:wrap}
+.pp button{padding:4px 8px;font-size:13px}
+.glab{font:600 13px system-ui;color:#c0392b;background:#ffffffc0;padding:0 3px;border-radius:3px;white-space:nowrap}
+.num{background:var(--red);color:#fff;border-radius:50%;width:22px;height:22px;font:600 11px/22px system-ui;text-align:center;border:2px solid #fff;box-shadow:0 1px 4px #0006}
+.bm{color:#fff;background:#7a3fb0;border-radius:50% 50% 50% 0;transform:rotate(-45deg);width:22px;height:22px;border:2px solid #fff;box-shadow:0 1px 4px #0006}
+.small{font-size:12.5px;color:var(--mute)}
+label.ck{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--mute);margin-top:10px}
+textarea{min-height:60px}
+@media (max-width:600px){#status{display:none}}
+</style>
+</head>
+<body>
+<div id="lock"><form id="lf" autocomplete="off">
+  <h1>Tract Map</h1><p>This map is encrypted. Enter the password to open it.</p>
+  <input type="password" id="pw" placeholder="Password" autofocus>
+  <label class="ck"><input type="checkbox" id="rem"> Remember on this device</label>
+  <div class="row" style="margin-top:14px"><button class="pri" id="go" type="submit">Open</button><span id="prog" class="small"></span></div>
+  <div id="err"></div>
+</form></div>
+
+<div id="app">
+  <div id="map"></div>
+  <div id="bar">
+    <div id="sbox"><input id="q" type="text" placeholder="Search tract no., owner, acres, grid cell…" autocomplete="off" spellcheck="false">
+      <button id="clr" title="Clear">✕</button><button id="tog" title="Panel">☰</button></div>
+    <div id="panel">
+      <div class="tabs"><button data-p="pr" class="on">Results</button><button data-p="pb">Bookmarks</button><button data-p="ps">Settings</button></div>
+      <div class="pane on" id="pr"><div class="hdr"><span id="rc">Type to search</span><button id="all" style="display:none">Show all on map</button></div><div id="rl"></div></div>
+      <div class="pane" id="pb"><div class="hdr"><span id="bc"></span><button id="addbm">+ Add bookmark</button></div><div id="bl"></div></div>
+      <div class="pane" id="ps">
+        <div class="small" style="margin-bottom:6px">Your bookmarks and pin corrections are stored on this device only. Export them to back up or move to another device.</div>
+        <div class="row"><button id="exp">Export bookmarks &amp; corrections</button><button id="imp">Import…</button><input type="file" id="impf" accept=".json" hidden></div>
+        <div id="mvinfo" class="small" style="margin-top:6px"></div>
+        <hr style="border:none;border-top:1px solid var(--line);margin:14px 0">
+        <b>Change password</b>
+        <div class="small" style="margin:4px 0 8px">Creates a new <code>key.json</code>. Upload it to the repo in place of the old one; the map files stay as they are.</div>
+        <input type="password" id="np1" placeholder="New password (12+ characters)" style="margin-bottom:6px">
+        <input type="password" id="np2" placeholder="Repeat new password">
+        <div class="row" style="margin-top:8px"><button id="mkkey">Download new key.json</button><span id="kmsg" class="small"></span></div>
+        <hr style="border:none;border-top:1px solid var(--line);margin:14px 0">
+        <div class="row"><button id="forget">Forget this device</button><button id="lockb">Lock now</button></div>
+      </div>
+    </div>
+  </div>
+  <div id="tools">
+    <button id="tgrid" class="on" title="Grid">#</button>
+    <button id="tpins" class="on" title="Tract pins">●</button>
+    <button id="thome" title="Whole map">⌂</button>
+  </div>
+  <div id="mode"></div>
+  <div id="status"></div>
+</div>
+
+<script src="lib/leaflet.js"></script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const tob64=u=>btoa(String.fromCharCode(...new Uint8Array(u)));
+const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},
+          set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
+let DK=null, DKraw=null, META=null, map, toPt, toLL;
+const GRID=1000; // mosaic pixels per grid cell
+
+// ---------- crypto ----------
+async function deriveWrapKey(pw,salt,iter){
+  const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:iter},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+async function setDataKey(raw){DKraw=new Uint8Array(raw);DK=await crypto.subtle.importKey('raw',DKraw,'AES-GCM',false,['decrypt']);}
+async function dec(buf){const u=new Uint8Array(buf);return crypto.subtle.decrypt({name:'AES-GCM',iv:u.slice(0,12)},DK,u.slice(12));}
+async function unlock(pw){
+  const k=await (await fetch('key.json',{cache:'no-store'})).json();
+  const wk=await deriveWrapKey(pw,b64(k.salt),k.iter);
+  const raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(k.iv),additionalData:new TextEncoder().encode('tractmap-key')},wk,b64(k.wrapped));
+  await setDataKey(raw);
+}
+async function loadData(){
+  const r=await fetch('data.bin'); if(!r.ok) throw new Error('data.bin missing');
+  META=JSON.parse(new TextDecoder().decode(await dec(await r.arrayBuffer())));
+}
+$('lf').onsubmit=async e=>{
+  e.preventDefault(); $('err').textContent=''; $('go').disabled=true; $('prog').textContent='Unlocking…';
+  try{ await unlock($('pw').value); await loadData();
+       if($('rem').checked) LS.set('tm_dk',tob64(DKraw)); start(); }
+  catch(x){ $('err').textContent=(x&&x.name==='OperationError')?'Wrong password.':'Could not open: '+(x.message||x); DK=null; }
+  $('go').disabled=false; $('prog').textContent='';
+};
+(async()=>{const s=LS.get('tm_dk',null); if(!s) return;
+  try{await setDataKey(b64(s)); await loadData(); start();}catch(e){LS.del('tm_dk'); DK=null;}})();
+
+// ---------- names / search ----------
+const ABBR={'wm':'william','jno':'john','jas':'james','geo':'george','thos':'thomas','th':'thomas','sol':'solomon','pres':'preston','jos':'joseph','chas':'charles'};
+const ALIAS={swindel:'swindall',swindell:'swindall',mullens:'mullins',roberson:'robertson',robinson:'robertson'};
+const toks=s=>(s||'').toLowerCase().replace(/\(.*?\)/g,' ').match(/[a-z]+|\d+(?:\.\d+)?/g)||[];
+const norm=t=>ALIAS[ABBR[t]||t]||ABBR[t]||t;
+function lev(a,b){if(Math.abs(a.length-b.length)>2)return 9;const d=[...Array(b.length+1).keys()];
+  for(let i=1;i<=a.length;i++){let p=d[0];d[0]=i;for(let j=1;j<=b.length;j++){const t=d[j];d[j]=Math.min(d[j]+1,d[j-1]+1,p+(a[i-1]===b[j-1]?0:1));p=t;}}return d[b.length];}
+function tokHit(q,t){ if(t.startsWith(q)) return 3; if(q.length>=4){const L=lev(q,t.slice(0,q.length+1)); const L2=lev(q,t);
+  const m=Math.min(L,L2); if(m<=1) return 2; if(q.length>=7&&m<=2) return 1;} return 0; }
+const cellOf=(x,y)=>{let c='',n=Math.floor(x/GRID);do{c=String.fromCharCode(65+n%26)+c;n=Math.floor(n/26)-1}while(n>=0);return c+(Math.floor(y/GRID)+1)};
+function search(qs){
+  qs=qs.trim(); if(!qs) return [];
+  const R=META.records, out=[];
+  if(/^\d+$/.test(qs)){ for(const r of R){ if(r.no===qs) out.push([100,r]); else if(r.acres&&r.acres.replace('?','').split(/[ .]/)[0]===qs) out.push([40,r]); } }
+  else if(/^[a-z]{1,2}\d{1,2}$/i.test(qs)){ const c=qs.toUpperCase(); for(const r of R) if(cellOf(r.x,r.y)===c) out.push([50,r]); }
+  else{
+    const q=toks(qs).map(norm);
+    for(const r of R){ if(!r._t) r._t=[...new Set([...toks(r.owner).map(norm),...toks(r.std),...toks(r.notes),...(r.no?[r.no]:[]),...toks(r.acres)])];
+      let sc=0,ok=true; for(const t of q){let best=0; for(const u of r._t){const h=/^\d/.test(t)?(u===t?3:u.startsWith(t)?2:0):tokHit(t,u); if(h>best)best=h;} if(!best){ok=false;break;} sc+=best;}
+      if(ok) out.push([sc+(r.owner?1:0),r]); }
+  }
+  out.sort((a,b)=>b[0]-a[0]||(a[1].owner||'~').localeCompare(b[1].owner||'~')); return out.map(o=>o[1]);
+}
+
+// ---------- map ----------
+function start(){
+  $('lock').style.display='none'; $('app').style.display='block';
+  const W=META.width,H=META.height,Z=META.maxZoom,TS=META.tile;
+  map=L.map('map',{crs:L.CRS.Simple,minZoom:-1,maxZoom:Z+2,zoomSnap:0.25,zoomDelta:0.5,attributionControl:false,preferCanvas:true,zoomControl:false});
+  L.control.zoom({position:'bottomleft'}).addTo(map);
+  toLL=(x,y)=>map.unproject([x,y],Z); toPt=ll=>map.project(ll,Z);
+  const bounds=L.latLngBounds(toLL(0,H),toLL(W,0));
+  const Enc=L.GridLayer.extend({createTile(c,done){
+    const img=document.createElement('img'); img.alt='';
+    if(c.z<0||c.z>Z){done(null,img);return img;}
+    fetch(`t/${c.z}/${c.x}_${c.y}.bin`).then(r=>r.ok?r.arrayBuffer():null).then(async b=>{
+      if(!b){img.src='data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==';done(null,img);return;}
+      const u=URL.createObjectURL(new Blob([await dec(b)],{type:'image/jpeg'}));
+      img.onload=()=>{URL.revokeObjectURL(u);done(null,img)}; img.onerror=()=>done(null,img); img.src=u;
+    }).catch(e=>done(e,img)); return img; }});
+  new Enc({tileSize:TS,minNativeZoom:0,maxNativeZoom:Z,bounds,noWrap:true,keepBuffer:3}).addTo(map);
+  map.fitBounds(bounds); map.setMaxBounds(bounds.pad(0.15));
+  // grid
+  const gl=L.layerGroup().addTo(map);
+  for(let x=0;x<=W;x+=GRID) L.polyline([toLL(x,0),toLL(x,H)],{color:'#c0392b',weight:1,opacity:.45,interactive:false}).addTo(gl);
+  for(let y=0;y<=H;y+=GRID) L.polyline([toLL(0,y),toLL(W,y)],{color:'#c0392b',weight:1,opacity:.45,interactive:false}).addTo(gl);
+  const gLab=L.layerGroup();
+  for(let x=0;x<W;x+=GRID) for(let y=0;y<H;y+=GRID)
+    L.marker(toLL(x+40,y+40),{interactive:false,icon:L.divIcon({className:'',html:`<span class="glab">${cellOf(x+1,y+1)}</span>`,iconAnchor:[0,0]})}).addTo(gLab);
+  const gUpd=()=>{const on=$('tgrid').classList.contains('on')&&map.getZoom()>=2.5; on?gLab.addTo(map):gLab.remove();};
+  map.on('zoomend',gUpd); gUpd();
+  $('tgrid').onclick=e=>{e.currentTarget.classList.toggle('on'); e.currentTarget.classList.contains('on')?gl.addTo(map):gl.remove(); gUpd();};
+  // pins
+  const moves=LS.get('tm_moves',{}); for(const r of META.records){ if(moves[r.id]){r.x=moves[r.id].x;r.y=moves[r.id].y;r.loc='you';} }
+  const pl=L.layerGroup().addTo(map); const mk={};
+  for(const r of META.records){
+    const named=!!r.owner, approx=r.loc==='cell';
+    const m=L.circleMarker(toLL(r.x,r.y),{radius:approx?7:5,color:named?'#b3261e':'#1f5fa8',weight:approx?1.5:2,dashArray:approx?'3 3':null,fillOpacity:approx?0.05:0.25});
+    m.bindTooltip((r.no?'#'+r.no+' ':'')+(r.owner||'(owner not transcribed)'),{direction:'top'}); m.on('click',()=>openRec(r)); m.addTo(pl); mk[r.id]=m;
+  }
+  $('tpins').onclick=e=>{e.currentTarget.classList.toggle('on'); e.currentTarget.classList.contains('on')?pl.addTo(map):pl.remove();};
+  $('thome').onclick=()=>map.fitBounds(bounds);
+  // status
+  map.on('mousemove',e=>{const p=toPt(e.latlng); if(p.x<0||p.y<0||p.x>W||p.y>H){$('status').textContent='';return;}
+    $('status').textContent=`cell ${cellOf(p.x,p.y)}   px ${Math.round(p.x)}, ${Math.round(p.y)}   CAD ${Math.round(p.x)}, ${Math.round(H-p.y)}`;});
+  // popup
+  let hl=null;
+  function openRec(r,fly){
+    const ll=toLL(r.x,r.y);
+    if(fly) map.flyTo(ll,Math.max(map.getZoom(),Z-1.5),{duration:.6});
+    if(hl) hl.remove(); hl=L.circleMarker(ll,{radius:18,color:'#ffb300',weight:4,fill:false,interactive:false}).addTo(map);
+    const loc={circle:'at circled tract number',cell:'approximate — use Move pin to correct',you:'position set by you'}[r.loc];
+    const h=`<div class="pp"><b>${r.no?'#'+r.no+' ':''}${esc(r.owner)||'<i>Owner not transcribed</i>'}</b>
+      <div class="m">${[r.acres&&esc(r.acres)+' A',esc(r.notes)].filter(Boolean).join(' · ')}</div>
+      <div class="m">Confidence: ${r.conf}${r.rem?' · '+esc(r.rem):''}</div>
+      <div class="m">ID ${r.id} · cell ${cellOf(r.x,r.y)} · ${loc}</div>
+      <div class="row"><button data-a="mv">Move pin</button><button data-a="bm">Bookmark</button>${r.loc==='you'?'<button data-a="rs">Reset pin</button>':''}</div></div>`;
+    const pop=L.popup({offset:[0,-4]}).setLatLng(ll).setContent(h).openOn(map);
+    setTimeout(()=>{const el=pop.getElement(); if(!el) return;
+      el.querySelector('[data-a=mv]').onclick=()=>{map.closePopup(); setMode('Tap the map where this tract’s label is',p=>{
+        const mv=LS.get('tm_moves',{}); mv[r.id]={x:Math.round(p.x),y:Math.round(p.y),no:r.no,owner:r.owner}; LS.set('tm_moves',mv);
+        r.x=mv[r.id].x;r.y=mv[r.id].y;r.loc='you'; mk[r.id].setLatLng(toLL(r.x,r.y)).setStyle({dashArray:null,radius:5,weight:2,fillOpacity:.25}); openRec(r); updMv();});};
+      el.querySelector('[data-a=bm]').onclick=()=>{addBm(r.x,r.y,(r.no?'#'+r.no+' ':'')+(r.owner||''));};
+      const rs=el.querySelector('[data-a=rs]'); if(rs) rs.onclick=()=>{const mv=LS.get('tm_moves',{}); delete mv[r.id]; LS.set('tm_moves',mv); location.reload();};
+    },0);
+  }
+  window.openRec=openRec;
+  // mode (pick a point)
+  let pick=null;
+  function setMode(msg,cb){pick=cb; $('mode').textContent=msg+'   (Esc to cancel)'; $('mode').style.display='block'; map.getContainer().style.cursor='crosshair';}
+  function endMode(){pick=null;$('mode').style.display='none';map.getContainer().style.cursor='';}
+  map.on('click',e=>{if(pick){const cb=pick; endMode(); cb(toPt(e.latlng));}});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')endMode();});
+  $('mode').onclick=endMode;
+  // search UI
+  let res=[], resLayer=L.layerGroup().addTo(map), tmr;
+  $('q').oninput=()=>{clearTimeout(tmr); tmr=setTimeout(runQ,150);};
+  $('q').onkeydown=e=>{if(e.key==='Enter'&&res[0]){openRec(res[0],true);}};
+  function runQ(){
+    const q=$('q').value; resLayer.clearLayers(); res=search(q); showPanel('pr');
+    $('rc').textContent=q.trim()?`${res.length} match${res.length===1?'':'es'}`:'Type to search';
+    $('all').style.display=res.length>1?'':'none';
+    $('rl').innerHTML=res.slice(0,200).map((r,i)=>`<div class="res" data-i="${i}"><b>${r.no?'#'+r.no+' ':''}${esc(r.owner)||'<i>owner not transcribed</i>'}</b>
+      <span class="tag ${r.conf[0]}">${r.conf}</span>${r.loc==='cell'?'<span class="tag ap">approx</span>':''}
+      <div class="m">${[r.acres&&esc(r.acres)+' A',esc(r.notes),'cell '+cellOf(r.x,r.y)].filter(Boolean).join(' · ')}</div></div>`).join('')
+      +(res.length>200?`<div class="small" style="padding:8px">Showing first 200 — add a word to narrow.</div>`:'');
+    $('rl').querySelectorAll('.res').forEach(d=>d.onclick=()=>{ $('rl').querySelectorAll('.sel').forEach(x=>x.classList.remove('sel')); d.classList.add('sel'); openRec(res[+d.dataset.i],true); if(innerWidth<600) $('panel').classList.remove('open'); });
+  }
+  $('all').onclick=()=>{ resLayer.clearLayers(); const pts=[];
+    res.slice(0,200).forEach((r,i)=>{const ll=toLL(r.x,r.y); pts.push(ll);
+      L.marker(ll,{icon:L.divIcon({className:'',html:`<div class="num">${i+1}</div>`,iconSize:[22,22],iconAnchor:[11,11]})}).on('click',()=>openRec(r)).addTo(resLayer);});
+    map.fitBounds(L.latLngBounds(pts).pad(0.2),{maxZoom:Z-1}); };
+  $('clr').onclick=()=>{$('q').value='';runQ();resLayer.clearLayers();if(hl)hl.remove();map.closePopup();};
+  $('tog').onclick=()=>$('panel').classList.toggle('open');
+  function showPanel(p){$('panel').classList.add('open'); document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.p===p)); document.querySelectorAll('.pane').forEach(x=>x.classList.toggle('on',x.id===p));}
+  document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>showPanel(b.dataset.p));
+  // bookmarks
+  const bmL=L.layerGroup().addTo(map);
+  function drawBm(){ bmL.clearLayers(); const bm=LS.get('tm_bm',[]);
+    $('bc').textContent=bm.length?bm.length+' bookmark'+(bm.length>1?'s':''):'No bookmarks yet';
+    bm.forEach((b,i)=>L.marker(toLL(b.x,b.y),{icon:L.divIcon({className:'',html:'<div class="bm"></div>',iconSize:[22,22],iconAnchor:[11,24]})})
+      .bindTooltip(esc(b.note)||'(bookmark)',{direction:'top',offset:[0,-22]}).on('click',()=>map.flyTo(toLL(b.x,b.y),Z-1)).addTo(bmL));
+    $('bl').innerHTML=bm.map((b,i)=>`<div class="res" data-i="${i}"><b>${esc(b.note)||'(no note)'}</b><div class="m">cell ${cellOf(b.x,b.y)} · ${b.date}
+      <a href="#" data-e="${i}">edit</a> · <a href="#" data-d="${i}">delete</a></div></div>`).join('');
+    $('bl').querySelectorAll('.res').forEach(d=>d.onclick=e=>{const i=+d.dataset.i,bm=LS.get('tm_bm',[]);
+      if(e.target.dataset.d){e.preventDefault(); if(confirm('Delete this bookmark?')){bm.splice(i,1);LS.set('tm_bm',bm);drawBm();} return;}
+      if(e.target.dataset.e){e.preventDefault(); const n=prompt('Bookmark note',bm[i].note); if(n!=null){bm[i].note=n;LS.set('tm_bm',bm);drawBm();} return;}
+      map.flyTo(toLL(bm[i].x,bm[i].y),Z-1);});
+  }
+  function addBm(x,y,def){ const n=prompt('Bookmark note',def||''); if(n==null) return;
+    const bm=LS.get('tm_bm',[]); bm.push({x:Math.round(x),y:Math.round(y),note:n,date:new Date().toISOString().slice(0,10)}); LS.set('tm_bm',bm); drawBm(); showPanel('pb'); }
+  $('addbm').onclick=()=>setMode('Tap the map to place the bookmark',p=>addBm(p.x,p.y,''));
+  drawBm();
+  // settings
+  function updMv(){const n=Object.keys(LS.get('tm_moves',{})).length; $('mvinfo').textContent=n?`${n} pin correction${n>1?'s':''} saved on this device.`:'';}
+  updMv();
+  $('exp').onclick=()=>{const d={exported:new Date().toISOString(),bookmarks:LS.get('tm_bm',[]),pinCorrections:LS.get('tm_moves',{})};
+    const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify(d,null,1)],{type:'application/json'}));
+    a.download='tractmap-bookmarks-'+d.exported.slice(0,10)+'.json'; a.click();};
+  $('imp').onclick=()=>$('impf').click();
+  $('impf').onchange=async e=>{const f=e.target.files[0]; if(!f) return; try{const d=JSON.parse(await f.text());
+    const bm=LS.get('tm_bm',[]); const seen=new Set(bm.map(b=>b.x+','+b.y+','+b.note));
+    (d.bookmarks||[]).forEach(b=>{if(!seen.has(b.x+','+b.y+','+b.note))bm.push(b)}); LS.set('tm_bm',bm);
+    LS.set('tm_moves',Object.assign(LS.get('tm_moves',{}),d.pinCorrections||{})); alert('Imported. The map will reload.'); location.reload();}catch(x){alert('Not a valid export file.');}};
+  $('mkkey').onclick=async()=>{const a=$('np1').value,b=$('np2').value; $('kmsg').textContent='';
+    if(a.length<12){$('kmsg').textContent='Use at least 12 characters.';return;} if(a!==b){$('kmsg').textContent='Passwords differ.';return;}
+    $('kmsg').textContent='Working…';
+    const salt=crypto.getRandomValues(new Uint8Array(16)), iv=crypto.getRandomValues(new Uint8Array(12)), it=310000;
+    const wk=await deriveWrapKey(a,salt,it);
+    const w=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:new TextEncoder().encode('tractmap-key')},wk,DKraw);
+    const k={v:1,salt:tob64(salt),iter:it,iv:tob64(iv),wrapped:tob64(w)};
+    const el=document.createElement('a'); el.href=URL.createObjectURL(new Blob([JSON.stringify(k)],{type:'application/json'})); el.download='key.json'; el.click();
+    $('kmsg').textContent='Downloaded. Replace key.json in the repo.'; $('np1').value=$('np2').value='';};
+  $('forget').onclick=()=>{LS.del('tm_dk'); alert('This device will ask for the password next time.');};
+  $('lockb').onclick=()=>{LS.del('tm_dk'); location.reload();};
+}
+function esc(s){return (s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
